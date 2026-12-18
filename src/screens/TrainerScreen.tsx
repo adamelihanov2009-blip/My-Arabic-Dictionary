@@ -2,7 +2,7 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {Alert, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {exportWords} from '../db/database';
 import {askLocal, hasModel, releaseModel} from '../services/modelService';
-import {TRAINER_SYSTEM} from '../services/arabicGuard';
+import {findUnknownArabicWords, removeHarakat, TRAINER_SYSTEM} from '../services/arabicGuard';
 import {Button, Empty, Field, Screen} from '../ui/components';
 import {colors} from '../ui/theme';
 type Mode = 'translate' | 'dialogue' | 'explain';
@@ -18,7 +18,18 @@ export function TrainerScreen(): React.JSX.Element {
       const words = (await exportWords()).slice(0, 100);
       const dictionary = words.map(w => `${w.arabic_vocalized} — ${w.translation}`).join('\n');
       const modeText = mode === 'translate' ? 'Проверь перевод или составь упражнение на перевод.' : mode === 'dialogue' ? 'Веди короткий диалог на арабском, используя только словарь. Добавляй русский перевод.' : 'Объясни слово или грамматику, опираясь только на словарь.';
-      const result = await askLocal(`Режим: ${modeText}\nСлова словаря:\n${dictionary}\n\nЗапрос: ${prompt}`, TRAINER_SYSTEM);
+      if (words.length === 0) throw new Error('Сначала добавь слова в словарь — тренажёр использует только их.');
+      const allowed = new Set(words.map(word => removeHarakat(word.arabic_plain)));
+      const basePrompt = `Режим: ${modeText}\nСлова словаря:\n${dictionary}\n\nЗапрос: ${prompt}`;
+      let result = '';
+      let unknown: string[] = [];
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const retryNote = attempt === 0 ? '' : `\nВ предыдущем ответе были неизвестные арабские слова: ${unknown.join(', ')}. Перепиши ответ, используя только арабские слова из словаря.`;
+        result = await askLocal(basePrompt + retryNote, TRAINER_SYSTEM);
+        unknown = findUnknownArabicWords(result, allowed);
+        if (unknown.length === 0) break;
+      }
+      if (unknown.length > 0) throw new Error(`Модель использовала слова вне словаря: ${unknown.join(', ')}. Попробуй переформулировать запрос.`);
       setAnswer(result);
     } catch (e) { Alert.alert('Локальный ИИ', e instanceof Error ? e.message : 'Ошибка генерации'); }
     finally {setBusy(false);}
