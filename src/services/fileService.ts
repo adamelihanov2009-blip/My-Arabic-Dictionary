@@ -1,0 +1,65 @@
+import RNFS from 'react-native-fs';
+import {pick, types, errorCodes, isErrorWithCode} from '@react-native-documents/picker';
+import type {WordInput} from '../types';
+import {normalizePos} from '../db/database';
+
+export async function pickTextFile(): Promise<string | null> {
+  try {
+    const [file] = await pick({type: [types.plainText, types.csv, types.json], allowMultiSelection: false});
+    if (!file?.uri) return null;
+    const path = file.uri.startsWith('file://') ? file.uri.slice(7) : file.uri;
+    return await RNFS.readFile(path, 'utf8');
+  } catch (e) {
+    if (isErrorWithCode(e) && e.code === errorCodes.OPERATION_CANCELED) return null;
+    throw e;
+  }
+}
+export async function pickGguf(): Promise<string | null> {
+  try {
+    const [file] = await pick({type: ['application/octet-stream', '*/*'], allowMultiSelection: false});
+    return file?.uri ?? null;
+  } catch (e) {
+    if (isErrorWithCode(e) && e.code === errorCodes.OPERATION_CANCELED) return null;
+    throw e;
+  }
+}
+function parseCsvLine(line: string): string[] {
+  const out: string[] = []; let value = ''; let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i] ?? '';
+    if (ch === '"') { if (quoted && line[i + 1] === '"') { value += '"'; i += 1; } else quoted = !quoted; }
+    else if (ch === ',' && !quoted) { out.push(value.trim()); value = ''; }
+    else value += ch;
+  }
+  out.push(value.trim()); return out;
+}
+export function parseImport(text: string, fileName = ''): WordInput[] {
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  if (fileName.toLowerCase().endsWith('.json') || trimmed.startsWith('[') || trimmed.startsWith('{')) {
+    const parsed: unknown = JSON.parse(trimmed);
+    const list: unknown[] = Array.isArray(parsed) ? parsed : (typeof parsed === 'object' && parsed !== null && 'words' in parsed && Array.isArray((parsed as {words: unknown[]}).words) ? (parsed as {words: unknown[]}).words : [parsed]);
+    return list.flatMap((raw): WordInput[] => {
+      if (typeof raw !== 'object' || raw === null) return [];
+      const r = raw as Record<string, unknown>;
+      const arabic = String(r.arabic_vocalized ?? r.arabic ?? r.word ?? '').trim();
+      const translation = String(r.translation ?? r.meaning ?? '').trim();
+      if (!arabic || !translation) return [];
+      return [{arabic_vocalized: arabic, translation, root: String(r.root ?? ''), pos: normalizePos(r.pos), note: String(r.note ?? '')}];
+    });
+  }
+  const lines = trimmed.split(/\r?\n/).filter(Boolean);
+  if (lines[0]?.toLowerCase().includes('arabic')) lines.shift();
+  if (lines.some(line => line.includes(','))) {
+    return lines.flatMap(line => { const [arabic, translation, root, pos, note] = parseCsvLine(line); return arabic && translation ? [{arabic_vocalized: arabic, translation, root, pos: normalizePos(pos), note}] : []; });
+  }
+  return lines.flatMap(line => {
+    const parts = line.split(/[\t;|]/).map(s => s.trim());
+    return parts[0] && parts[1] ? [{arabic_vocalized: parts[0], translation: parts[1], root: parts[2], pos: normalizePos(parts[3]), note: parts[4]}] : [];
+  });
+}
+export async function writeJsonFile(content: string): Promise<string> {
+  const path = `${RNFS.DocumentDirectoryPath}/arabic-words-${Date.now()}.json`;
+  await RNFS.writeFile(path, content, 'utf8');
+  return path;
+}
