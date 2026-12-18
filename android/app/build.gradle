@@ -4,6 +4,17 @@ apply plugin: "com.facebook.react"
 
 react { autolinkLibrariesWithApp() }
 
+// Generate native-module Codegen sources before CMake configures the app.
+// Without this ordering, autolinking can reference JNI folders that do not
+// exist yet (notably AsyncStorage, document picker, llama.rn and Nitro SQLite).
+gradle.projectsEvaluated {
+  tasks.matching { it.name.startsWith("configureCMake") }.configureEach {
+    dependsOn rootProject.subprojects.collectMany { subproject ->
+      subproject.tasks.matching { it.name == "generateCodegenArtifactsFromSchema" }.toList()
+    }
+  }
+}
+
 def releaseStoreFile = System.getenv("ANDROID_KEYSTORE_PATH") ?: project.findProperty("MYAPP_UPLOAD_STORE_FILE")
 def releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: project.findProperty("MYAPP_UPLOAD_STORE_PASSWORD")
 def releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: project.findProperty("MYAPP_UPLOAD_KEY_ALIAS")
