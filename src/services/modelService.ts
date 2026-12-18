@@ -23,11 +23,11 @@ export async function setActiveModel(path: string): Promise<void> {
 }
 export async function downloadModel(url: string, onProgress: (percent: number) => void): Promise<string> {
   cancelled = false;
-  const head = await fetch(url, {method: 'HEAD', redirect: 'follow'});
+  const head = await fetch(url, {method: 'HEAD'});
   if (!head.ok) throw new Error(`Не удалось проверить файл модели (HTTP ${head.status})`);
   const length = Number(head.headers.get('content-length') ?? 0);
   const free = await RNFS.getFSInfo();
-  if (length > 0 && free.freeSpace < length * 1.15) throw new Error('Недостаточно свободного места для модели');
+  if (length > 0 && free.freeSpace < length + 500 * 1024 * 1024) throw new Error('Недостаточно свободного места: нужно место под модель и ещё 500 МБ');
   if (await RNFS.exists(PART)) await RNFS.unlink(PART);
   const job = RNFS.downloadFile({
     fromUrl: url, toFile: PART, headers: {'User-Agent': 'MyArabicDictionary/1.0'},
@@ -49,9 +49,14 @@ export async function downloadModel(url: string, onProgress: (percent: number) =
 export async function cancelDownload(): Promise<void> {
   cancelled = true;
   if (activeJob !== null) RNFS.stopDownload(activeJob);
+  if (await RNFS.exists(PART)) await RNFS.unlink(PART);
 }
 export async function importModel(uri: string): Promise<string> {
   const path = uri.startsWith('file://') ? uri.slice(7) : uri;
+  if (!/\.gguf$/i.test(path)) throw new Error('Выбери файл с расширением .gguf');
+  const stat = await RNFS.stat(path);
+  const free = await RNFS.getFSInfo();
+  if (free.freeSpace < Number(stat.size) + 500 * 1024 * 1024) throw new Error('Недостаточно свободного места для копирования модели');
   const target = `${RNFS.DocumentDirectoryPath}/imported-${Date.now()}.gguf`;
   await RNFS.copyFile(path, target);
   await setActiveModel(target);
@@ -67,11 +72,11 @@ export async function loadModel(): Promise<LlamaContext> {
 export async function releaseModel(): Promise<void> {
   if (activeContext) { await activeContext.release(); activeContext = null; }
 }
-export async function askLocal(prompt: string, system: string): Promise<string> {
+export async function askLocal(prompt: string, system: string, grammar?: string): Promise<string> {
   const context = await loadModel();
   const result = await context.completion({
     messages: [{role: 'system', content: system}, {role: 'user', content: prompt}],
-    n_predict: 320, temperature: 0.2, top_p: 0.85,
+    n_predict: 320, temperature: 0.2, top_p: 0.85, ...(grammar ? {grammar} : {}),
   });
   return result.text.trim();
 }
