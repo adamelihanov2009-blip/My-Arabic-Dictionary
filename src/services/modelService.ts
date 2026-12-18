@@ -10,9 +10,50 @@ export const MODEL_PRESETS: ModelPreset[] = [
 const MODEL_KEY = 'active_gguf_path';
 const PART = `${RNFS.DocumentDirectoryPath}/model.gguf.part`;
 const FINAL = `${RNFS.DocumentDirectoryPath}/model.gguf`;
+const CHUNK_SIZE = 1024 * 1024;
 let activeContext: LlamaContext | null = null;
 let activeJob: number | null = null;
 let cancelled = false;
+let pauseRequested = false;
+
+function toBase64(bytes: Uint8Array): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let output = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i] ?? 0;
+    const hasB = i + 1 < bytes.length;
+    const hasC = i + 2 < bytes.length;
+    const b = hasB ? bytes[i + 1] ?? 0 : 0;
+    const c = hasC ? bytes[i + 2] ?? 0 : 0;
+    output += alphabet[a >> 2];
+    output += alphabet[((a & 3) << 4) | (b >> 4)];
+    output += hasB ? alphabet[((b & 15) << 2) | (c >> 6)] : '=';
+    output += hasC ? alphabet[c & 63] : '=';
+  }
+  return output;
+}
+async function finishDownload(length: number): Promise<string> {
+  const stat = await RNFS.stat(PART);
+  if (length > 0 && Number(stat.size) !== length) throw new Error('Размер загруженной модели не совпадает с размером сервера');
+  if (await RNFS.exists(FINAL)) await RNFS.unlink(FINAL);
+  await RNFS.moveFile(PART, FINAL);
+  await setActiveModel(FINAL);
+  return FINAL;
+}
+async function downloadWithoutRanges(url: string, onProgress: (percent: number) => void, expectedLength: number): Promise<string> {
+  if (await RNFS.exists(PART)) await RNFS.unlink(PART);
+  const job = RNFS.downloadFile({
+    fromUrl: url, toFile: PART, headers: {'User-Agent': 'MyArabicDictionary/1.0'},
+    progressInterval: 500,
+    progress: data => { if (data.contentLength > 0) onProgress(Math.round(data.bytesWritten / data.contentLength * 100)); },
+  });
+  activeJob = job.jobId;
+  const result = await job.promise;
+  activeJob = null;
+  if (cancelled) throw new Error('Загрузка отменена');
+  if (result.statusCode < 200 || result.statusCode >= 300) throw new Error(`Ошибка загрузки: HTTP ${result.statusCode}`);
+  return finishDownload(expectedLength);
+}
 
 export async function activeModelPath(): Promise<string | null> {
   const path = await AsyncStorage.getItem(MODEL_KEY);
@@ -23,31 +64,48 @@ export async function setActiveModel(path: string): Promise<void> {
 }
 export async function downloadModel(url: string, onProgress: (percent: number) => void): Promise<string> {
   cancelled = false;
+  pauseRequested = false;
   const head = await fetch(url, {method: 'HEAD'});
   if (!head.ok) throw new Error(`Не удалось проверить файл модели (HTTP ${head.status})`);
   const length = Number(head.headers.get('content-length') ?? 0);
+  const supportsRanges = (head.headers.get('accept-ranges') ?? '').toLowerCase().includes('bytes');
+  let offset = await RNFS.exists(PART) ? Number((await RNFS.stat(PART)).size) : 0;
+  if (length > 0 && offset > length) {
+    await RNFS.unlink(PART);
+    offset = 0;
+  }
   const free = await RNFS.getFSInfo();
-  if (length > 0 && free.freeSpace < length + 500 * 1024 * 1024) throw new Error('Недостаточно свободного места: нужно место под модель и ещё 500 МБ');
-  if (await RNFS.exists(PART)) await RNFS.unlink(PART);
-  const job = RNFS.downloadFile({
-    fromUrl: url, toFile: PART, headers: {'User-Agent': 'MyArabicDictionary/1.0'},
-    progressInterval: 500,
-    progress: data => { if (data.contentLength > 0) onProgress(Math.round(data.bytesWritten / data.contentLength * 100)); },
-  });
-  activeJob = job.jobId;
-  const result = await job.promise;
-  activeJob = null;
-  if (cancelled) throw new Error('Загрузка остановлена');
-  if (result.statusCode < 200 || result.statusCode >= 300) throw new Error(`Ошибка загрузки: HTTP ${result.statusCode}`);
-  const stat = await RNFS.stat(PART);
-  if (length > 0 && Number(stat.size) !== length) throw new Error('Размер загруженной модели не совпадает с размером сервера');
-  if (await RNFS.exists(FINAL)) await RNFS.unlink(FINAL);
-  await RNFS.moveFile(PART, FINAL);
-  await setActiveModel(FINAL);
-  return FINAL;
+  if (length > 0 && free.freeSpace < (length - offset) + 500 * 1024 * 1024) {
+    throw new Error('Недостаточно свободного места: нужно место под оставшуюся загрузку и ещё 500 МБ');
+  }
+  if (!supportsRanges || length <= 0) return downloadWithoutRanges(url, onProgress, length);
+  while (offset < length) {
+    if (cancelled) throw new Error('Загрузка отменена');
+    if (pauseRequested) throw new Error('Загрузка приостановлена. Нажми «Скачать модель», чтобы продолжить с сохранённого места.');
+    const end = Math.min(offset + CHUNK_SIZE - 1, length - 1);
+    const response = await fetch(url, {headers: {Range: `bytes=${offset}-${end}`, 'User-Agent': 'MyArabicDictionary/1.0'}});
+    if (response.status !== 206) {
+      if (offset > 0 && await RNFS.exists(PART)) await RNFS.unlink(PART);
+      return downloadWithoutRanges(url, onProgress, length);
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length === 0) throw new Error('Сервер вернул пустой фрагмент модели');
+    if (offset === 0) await RNFS.writeFile(PART, toBase64(bytes), 'base64');
+    else await RNFS.appendFile(PART, toBase64(bytes), 'base64');
+    offset += bytes.length;
+    onProgress(Math.min(100, Math.round(offset / length * 100)));
+  }
+  if (cancelled) throw new Error('Загрузка отменена');
+  if (pauseRequested) throw new Error('Загрузка приостановлена. Нажми «Скачать модель», чтобы продолжить.');
+  return finishDownload(length);
+}
+export async function pauseDownload(): Promise<void> {
+  pauseRequested = true;
+  if (activeJob !== null) RNFS.stopDownload(activeJob);
 }
 export async function cancelDownload(): Promise<void> {
   cancelled = true;
+  pauseRequested = false;
   if (activeJob !== null) RNFS.stopDownload(activeJob);
   if (await RNFS.exists(PART)) await RNFS.unlink(PART);
 }
