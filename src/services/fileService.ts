@@ -56,10 +56,10 @@ export function parseImport(text: string, fileName = ''): WordInput[] {
   const lines = trimmed.split(/\r?\n/).filter(Boolean);
   if (lines[0]?.toLowerCase().includes('arabic')) lines.shift();
   if (lines.some(line => line.includes(','))) {
-    return lines.flatMap(line => { const [arabic, translation, root, pos, note] = parseCsvLine(line); return arabic && translation ? [{arabic_vocalized: arabic, translation, root, pos: normalizePos(pos), note}] : []; });
-  }
-  return lines.flatMap(line => {
-    const parts = line.split(/[\t;|]/).map(s => s.trim());
+    return lines.flatMap(line => {
+    const parts = line.includes(' - ')
+      ? line.split(/\s+-\s+/, 2).map(s => s.trim())
+      : line.split(/[\t;|]/).map(s => s.trim());
     return parts[0] && parts[1] ? [{arabic_vocalized: parts[0], translation: parts[1], root: parts[2], pos: normalizePos(parts[3]), note: parts[4]}] : [];
   });
 }
