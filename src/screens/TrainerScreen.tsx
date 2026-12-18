@@ -63,7 +63,7 @@ export function TrainerScreen(): React.JSX.Element {
     if (busy || message.translation) return;
     setBusy(true);
     try {
-      const {dictionary, allowed} = await dictionaryContext();
+      const {dictionary, canonicalWords} = await dictionaryContext();
       const translated = cleanOutput(await askLocal(
         `Переведи на русский текст ниже. Не добавляй новые арабские слова.\nСловарь:\n${dictionary}\nТекст:\n${message.text}\nНачни ответ строго с ОТВЕТ:`,
         TRAINER_SYSTEM,
