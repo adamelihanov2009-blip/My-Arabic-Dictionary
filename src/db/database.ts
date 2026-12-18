@@ -33,17 +33,17 @@ export async function initDatabase(): Promise<void> {
 
 export async function listWords(search = ''): Promise<Word[]> {
   const q = `%${search.trim()}%`;
-  const result = await connection().executeAsync<Word>(
+  const result = await connection().executeAsync(
     'SELECT * FROM words WHERE arabic_plain LIKE ? OR arabic_vocalized LIKE ? OR translation LIKE ? ORDER BY created_at DESC',
     [q, q, q],
   );
-  return result.rows._array;
+  return result.rows._array as unknown as Word[];
 }
 export async function dueWords(limit = 30): Promise<Word[]> {
-  const result = await connection().executeAsync<Word>(
+  const result = await connection().executeAsync(
     'SELECT * FROM words WHERE due_at <= ? ORDER BY due_at ASC LIMIT ?', [new Date().toISOString(), limit],
   );
-  return result.rows._array;
+  return result.rows._array as unknown as Word[];
 }
 export async function addWord(input: WordInput): Promise<void> {
   const vocalized = input.arabic_vocalized.trim();
@@ -84,8 +84,8 @@ export async function importWords(items: WordInput[]): Promise<{added: number; s
   return {added, skipped};
 }
 export async function exportWords(): Promise<Word[]> {
-  const result = await connection().executeAsync<Word>('SELECT * FROM words ORDER BY id');
-  return result.rows._array;
+  const result = await connection().executeAsync('SELECT * FROM words ORDER BY id');
+  return result.rows._array as unknown as Word[];
 }
 export function normalizePos(value: unknown): PartOfSpeech {
   const allowed: PartOfSpeech[] = ['noun', 'verb', 'adjective', 'particle', 'phrase', 'other'];
