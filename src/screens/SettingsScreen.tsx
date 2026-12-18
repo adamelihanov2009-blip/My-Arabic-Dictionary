@@ -1,13 +1,13 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {Alert, ScrollView, StyleSheet, Text, View} from 'react-native';
 import RNFS from 'react-native-fs';
-import {Button, Screen} from '../ui/components';
+import {Button, Field, Screen} from '../ui/components';
 import {colors} from '../ui/theme';
 import {MODEL_PRESETS, activeModelPath, cancelDownload, downloadModel, importModel} from '../services/modelService';
 import {pickGguf, shareJsonFile, writeJsonFile} from '../services/fileService';
 import {exportWords} from '../db/database';
 export function SettingsScreen(): React.JSX.Element {
-  const [path, setPath] = useState<string | null>(null); const [progress, setProgress] = useState(0); const [busy, setBusy] = useState(false);
+  const [path, setPath] = useState<string | null>(null); const [progress, setProgress] = useState(0); const [busy, setBusy] = useState(false); const [modelUrl, setModelUrl] = useState(MODEL_PRESETS[0]?.url ?? '');
   const refresh = useCallback(() => {activeModelPath().then(setPath).catch(() => setPath(null));}, []);
   useEffect(() => {refresh();}, [refresh]);
   const download = async (url: string): Promise<void> => {
@@ -33,8 +33,12 @@ export function SettingsScreen(): React.JSX.Element {
       <Text style={styles.heading}>Локальная AI-модель (GGUF)</Text>
       <Text style={styles.description}>Файл модели не входит в APK. Для первого скачивания нужен интернет; после загрузки генерация работает офлайн. Для 3B-модели потребуется больше оперативной памяти.</Text>
       {path ? <View style={styles.panel}><Text style={styles.good}>Модель выбрана</Text><Text style={styles.path}>{path}</Text><Button title="Удалить модель" secondary onPress={removeModel}/></View> : <Text style={styles.status}>Модель пока не установлена</Text>}
+      <Text style={styles.heading}>Ссылка на GGUF (можно изменить)</Text>
+      <Field value={modelUrl} onChangeText={setModelUrl} placeholder="https://…/model.gguf" autoCapitalize="none"/>
+      <Button title={busy ? 'Загрузка…' : 'Скачать по своей ссылке'} onPress={() => download(modelUrl)} disabled={busy || !modelUrl.trim()}/>
       {MODEL_PRESETS.map(model => <View key={model.id} style={styles.panel}>
         <Text style={styles.modelTitle}>{model.title}</Text><Text style={styles.description}>Примерно {model.approxBytes >= 2000000000 ? '2 ГБ' : '1,2 ГБ'}</Text>
+        <Button title="Выбрать этот пресет" secondary onPress={() => setModelUrl(model.url)}/>
         <Button title={busy ? `Загрузка: ${progress}%` : 'Скачать модель'} onPress={() => download(model.url)} disabled={busy}/>
       </View>)}
       <Button title="Импортировать GGUF с телефона" secondary onPress={importFile} disabled={busy}/>
