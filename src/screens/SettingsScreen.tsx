@@ -3,8 +3,8 @@ import {Alert, ScrollView, StyleSheet, Text, View} from 'react-native';
 import RNFS from 'react-native-fs';
 import {Button, Screen} from '../ui/components';
 import {colors} from '../ui/theme';
-import {MODEL_PRESETS, activeModelPath, cancelDownload, downloadModel, importModel, releaseModel, setActiveModel} from '../services/modelService';
-import {pickGguf, writeJsonFile} from '../services/fileService';
+import {MODEL_PRESETS, activeModelPath, cancelDownload, downloadModel, importModel} from '../services/modelService';
+import {pickGguf, shareJsonFile, writeJsonFile} from '../services/fileService';
 import {exportWords} from '../db/database';
 export function SettingsScreen(): React.JSX.Element {
   const [path, setPath] = useState<string | null>(null); const [progress, setProgress] = useState(0); const [busy, setBusy] = useState(false);
@@ -21,7 +21,7 @@ export function SettingsScreen(): React.JSX.Element {
     catch (e) { Alert.alert('Импорт модели', e instanceof Error ? e.message : 'Не удалось импортировать файл'); }
   };
   const exportFile = async (): Promise<void> => {
-    try { const words = await exportWords(); const file = await writeJsonFile(JSON.stringify({version: 1, words}, null, 2)); Alert.alert('Экспорт готов', file); }
+    try { const words = await exportWords(); const file = await writeJsonFile(JSON.stringify({version: 1, words}, null, 2)); await shareJsonFile(file); }
     catch (e) { Alert.alert('Экспорт', e instanceof Error ? e.message : 'Ошибка'); }
   };
   const removeModel = (): void => Alert.alert('Удалить модель?', 'Файл будет удалён с устройства.', [
