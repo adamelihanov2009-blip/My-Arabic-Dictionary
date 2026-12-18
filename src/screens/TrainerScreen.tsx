@@ -2,7 +2,7 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {Alert, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {exportWords} from '../db/database';
 import {askLocal, hasModel, releaseModel} from '../services/modelService';
-import {findUnknownArabicWords, removeHarakat, TRAINER_SYSTEM, TRAINER_GBNF} from '../utils/arabicValidator';
+import {findInvalidArabicWords, removeHarakat, TRAINER_SYSTEM, TRAINER_GBNF} from '../utils/arabicValidator';
 import {Button, Field, Screen} from '../ui/components';
 import {colors} from '../ui/theme';
 
@@ -17,12 +17,12 @@ export function TrainerScreen(): React.JSX.Element {
   const refresh = useCallback(() => {hasModel().then(setAvailable).catch(() => setAvailable(false));}, []);
   useEffect(() => {refresh(); return () => {releaseModel().catch(() => undefined);};}, [refresh]);
 
-  const dictionaryContext = async (): Promise<{dictionary: string; allowed: Set<string>}> => {
+  const dictionaryContext = async (): Promise<{dictionary: string; canonicalWords: Map<string, string>}> => {
     const words = (await exportWords()).slice(0, 100);
     if (words.length === 0) throw new Error('Сначала добавь слова в словарь — тренажёр использует только их.');
     return {
       dictionary: words.map(w => `${w.arabic_vocalized} — ${w.translation}`).join('\n'),
-      allowed: new Set(words.map(word => removeHarakat(word.arabic_plain))),
+      canonicalWords: new Map(words.map(word => [removeHarakat(word.arabic_vocalized), word.arabic_vocalized])),
     };
   };
   const cleanOutput = (value: string): string => value.replace(/^ОТВЕТ:\s*/i, '').trim();
@@ -36,7 +36,7 @@ export function TrainerScreen(): React.JSX.Element {
     setMessages(previous => [...previous, userMessage]);
     try {
       if (!(await hasModel())) throw new Error('Сначала добавь GGUF-модель в настройках');
-      const {dictionary, allowed} = await dictionaryContext();
+      const {dictionary, canonicalWords} = await dictionaryContext();
       const modeText = mode === 'translate'
         ? 'Проверь перевод или составь упражнение на перевод.'
         : mode === 'dialogue'
@@ -48,7 +48,7 @@ export function TrainerScreen(): React.JSX.Element {
       for (let attempt = 0; attempt < 3; attempt += 1) {
         const retryNote = attempt === 0 ? '' : `\nИсправь предыдущий ответ: неизвестные арабские слова ${unknown.join(', ')}. Используй только слова из словаря.`;
         result = cleanOutput(await askLocal(basePrompt + retryNote, TRAINER_SYSTEM, TRAINER_GBNF));
-        unknown = findUnknownArabicWords(result, allowed);
+        unknown = findInvalidArabicWords(result, canonicalWords);
         if (unknown.length === 0) break;
       }
       if (unknown.length > 0) throw new Error(`Модель использовала слова вне словаря: ${unknown.join(', ')}. Попробуй переформулировать запрос.`);
@@ -69,7 +69,7 @@ export function TrainerScreen(): React.JSX.Element {
         TRAINER_SYSTEM,
         TRAINER_GBNF,
       ));
-      const unknown = findUnknownArabicWords(translated, allowed);
+      const unknown = findInvalidArabicWords(translated, canonicalWords);
       if (unknown.length) throw new Error(`Перевод содержит слова вне словаря: ${unknown.join(', ')}`);
       setMessages(previous => previous.map(item => item.id === message.id ? {...item, translation: translated} : item));
     } catch (e) {
