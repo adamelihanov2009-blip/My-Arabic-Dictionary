@@ -43,7 +43,7 @@ export default function App(): React.JSX.Element {
       }}>
         <Tab.Screen name="Dictionary" component={DictionaryScreen} options={{title: 'Словарь', tabBarLabel: 'Словарь'}} />
         <Tab.Screen name="Review" component={ReviewScreen} options={{title: 'Повторение', tabBarLabel: 'Повторение'}} />
-        <Tab.Screen name="Trainer" component={TrainerScreen} options={{title: 'Тренажёр', tabBarLabel: 'Тренажёр'}} />
+        <Tab.Screen name="Trainer" component={TrainerScreen} options={{title: 'Чат-тренажёр', tabBarLabel: 'Чат-тренажёр'}} />
         <Tab.Screen name="Settings" component={SettingsScreen} options={{title: 'Настройки', tabBarLabel: 'Настройки'}} />
       </Tab.Navigator>
     </NavigationContainer>
