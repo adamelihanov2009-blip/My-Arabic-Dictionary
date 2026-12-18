@@ -1,5 +1,5 @@
 import RNFS from 'react-native-fs';
-import {pick, keepLocalCopy, types, errorCodes, isErrorWithCode} from '@react-native-documents/picker';
+import {pick, keepLocalCopy, saveDocuments, types, errorCodes, isErrorWithCode} from '@react-native-documents/picker';
 import type {WordInput} from '../types';
 import {normalizePos} from '../db/database';
 
@@ -67,4 +67,10 @@ export async function writeJsonFile(content: string): Promise<string> {
   const path = `${RNFS.DocumentDirectoryPath}/arabic-words-${Date.now()}.json`;
   await RNFS.writeFile(path, content, 'utf8');
   return path;
+}
+
+export async function shareJsonFile(path: string): Promise<void> {
+  const uri = path.startsWith('file://') ? path : `file://${path}`;
+  const result = await saveDocuments({sourceUris: [uri], fileName: 'arabic-words.json', mimeType: 'application/json'});
+  if (result[0]?.error) throw new Error(result[0].error);
 }
