@@ -9,10 +9,11 @@ def releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: project
 def releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: project.findProperty("MYAPP_UPLOAD_KEY_ALIAS")
 def releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: project.findProperty("MYAPP_UPLOAD_KEY_PASSWORD")
 def fallbackKeystore = file('debug.keystore')
+def hasReleaseSigning = releaseStoreFile && releaseStorePassword && releaseKeyAlias && releaseKeyPassword && file(releaseStoreFile).exists()
 
 tasks.register('ensureFallbackReleaseKeystore') {
   doLast {
-    if (!(releaseStoreFile && releaseStorePassword && releaseKeyAlias && releaseKeyPassword) && !fallbackKeystore.exists()) {
+    if (!hasReleaseSigning && !fallbackKeystore.exists()) {
       exec {
         executable 'keytool'
         args '-genkeypair', '-v', '-keystore', fallbackKeystore.absolutePath, '-storepass', 'android', '-alias', 'androiddebugkey', '-keypass', 'android', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', 'CN=Local Debug,O=Android,C=US'
@@ -41,7 +42,7 @@ android {
       keyPassword 'android'
     }
     release {
-      if (releaseStoreFile && releaseStorePassword && releaseKeyAlias && releaseKeyPassword) {
+      if (hasReleaseSigning) {
         storeFile file(releaseStoreFile)
         storePassword releaseStorePassword
         keyAlias releaseKeyAlias
