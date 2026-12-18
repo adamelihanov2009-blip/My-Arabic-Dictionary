@@ -39,7 +39,7 @@ jobs:
           packages: platform-tools
 
       - name: Install Android SDK components
-        run: sdkmanager "ndk;27.1.12297006" "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "ndk;27.1.12297006" "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
