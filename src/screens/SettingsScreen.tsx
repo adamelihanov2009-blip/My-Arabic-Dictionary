@@ -3,7 +3,7 @@ import {Alert, ScrollView, StyleSheet, Text, View} from 'react-native';
 import RNFS from 'react-native-fs';
 import {Button, Field, Screen} from '../ui/components';
 import {colors} from '../ui/theme';
-import {MODEL_PRESETS, activeModelPath, cancelDownload, downloadModel, importModel} from '../services/modelService';
+import {MODEL_PRESETS, activeModelPath, cancelDownload, pauseDownload, downloadModel, importModel} from '../services/modelService';
 import {pickGguf, shareJsonFile, writeJsonFile} from '../services/fileService';
 import {exportWords} from '../db/database';
 export function SettingsScreen(): React.JSX.Element {
@@ -42,7 +42,7 @@ export function SettingsScreen(): React.JSX.Element {
         <Button title={busy ? `Загрузка: ${progress}%` : 'Скачать модель'} onPress={() => download(model.url)} disabled={busy}/>
       </View>)}
       <Button title="Импортировать GGUF с телефона" secondary onPress={importFile} disabled={busy}/>
-      {busy ? <Button title="Остановить загрузку" secondary onPress={() => cancelDownload()}/> : null}
+      {busy ? <><Button title="Пауза" secondary onPress={() => pauseDownload()}/><Button title="Отменить и удалить .part" secondary onPress={() => cancelDownload()}/></> : null}
       <Text style={styles.heading}>Словарь</Text>
       <Button title="Экспортировать слова в JSON" secondary onPress={exportFile}/>
       <Text style={styles.footnote}>Подсказка: после скачивания модели можно отключить интернет. Не удаляй файл GGUF через файловый менеджер, пока он выбран в приложении.</Text>
