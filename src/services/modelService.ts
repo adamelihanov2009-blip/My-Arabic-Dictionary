@@ -8,6 +8,7 @@ export const MODEL_PRESETS: ModelPreset[] = [
   {id: 'qwen3', title: 'Qwen2.5 3B Instruct · Q4_K_M', url: 'https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf', approxBytes: 2200000000},
 ];
 const MODEL_KEY = 'active_gguf_path';
+const PART_URL_KEY = 'model_download_url';
 const PART = `${RNFS.DocumentDirectoryPath}/model.gguf.part`;
 const FINAL = `${RNFS.DocumentDirectoryPath}/model.gguf`;
 const CHUNK_SIZE = 1024 * 1024;
@@ -37,6 +38,7 @@ async function finishDownload(length: number): Promise<string> {
   if (length > 0 && Number(stat.size) !== length) throw new Error('Размер загруженной модели не совпадает с размером сервера');
   if (await RNFS.exists(FINAL)) await RNFS.unlink(FINAL);
   await RNFS.moveFile(PART, FINAL);
+  await AsyncStorage.removeItem(PART_URL_KEY);
   await setActiveModel(FINAL);
   return FINAL;
 }
@@ -69,6 +71,9 @@ export async function downloadModel(url: string, onProgress: (percent: number) =
   if (!head.ok) throw new Error(`Не удалось проверить файл модели (HTTP ${head.status})`);
   const length = Number(head.headers.get('content-length') ?? 0);
   const supportsRanges = (head.headers.get('accept-ranges') ?? '').toLowerCase().includes('bytes');
+  const previousUrl = await AsyncStorage.getItem(PART_URL_KEY);
+  if (previousUrl !== url && await RNFS.exists(PART)) await RNFS.unlink(PART);
+  await AsyncStorage.setItem(PART_URL_KEY, url);
   let offset = await RNFS.exists(PART) ? Number((await RNFS.stat(PART)).size) : 0;
   if (length > 0 && offset > length) {
     await RNFS.unlink(PART);
@@ -84,7 +89,13 @@ export async function downloadModel(url: string, onProgress: (percent: number) =
     if (pauseRequested) throw new Error('Загрузка приостановлена. Нажми «Скачать модель», чтобы продолжить с сохранённого места.');
     const end = Math.min(offset + CHUNK_SIZE - 1, length - 1);
     const response = await fetch(url, {headers: {Range: `bytes=${offset}-${end}`, 'User-Agent': 'MyArabicDictionary/1.0'}});
-    if (response.status !== 206) {
+    if (cancelled) {
+      if (await RNFS.exists(PART)) await RNFS.unlink(PART);
+      await AsyncStorage.removeItem(PART_URL_KEY);
+      throw new Error('Загрузка отменена');
+    }
+    const contentRange = response.headers.get('content-range') ?? '';
+    if (response.status !== 206 || !contentRange.startsWith(`bytes ${offset}-`)) {
       if (offset > 0 && await RNFS.exists(PART)) await RNFS.unlink(PART);
       return downloadWithoutRanges(url, onProgress, length);
     }
@@ -108,6 +119,7 @@ export async function cancelDownload(): Promise<void> {
   pauseRequested = false;
   if (activeJob !== null) RNFS.stopDownload(activeJob);
   if (await RNFS.exists(PART)) await RNFS.unlink(PART);
+  await AsyncStorage.removeItem(PART_URL_KEY);
 }
 export async function importModel(uri: string): Promise<string> {
   const path = uri.startsWith('file://') ? uri.slice(7) : uri;
