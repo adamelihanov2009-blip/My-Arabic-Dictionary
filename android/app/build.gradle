@@ -8,6 +8,19 @@ def releaseStoreFile = System.getenv("ANDROID_KEYSTORE_PATH") ?: project.findPro
 def releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: project.findProperty("MYAPP_UPLOAD_STORE_PASSWORD")
 def releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: project.findProperty("MYAPP_UPLOAD_KEY_ALIAS")
 def releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: project.findProperty("MYAPP_UPLOAD_KEY_PASSWORD")
+def fallbackKeystore = file('debug.keystore')
+
+tasks.register('ensureFallbackReleaseKeystore') {
+  doLast {
+    if (!(releaseStoreFile && releaseStorePassword && releaseKeyAlias && releaseKeyPassword) && !fallbackKeystore.exists()) {
+      exec {
+        executable 'keytool'
+        args '-genkeypair', '-v', '-keystore', fallbackKeystore.absolutePath, '-storepass', 'android', '-alias', 'androiddebugkey', '-keypass', 'android', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', 'CN=Local Debug,O=Android,C=US'
+      }
+    }
+  }
+}
+tasks.matching { it.name == 'validateSigningRelease' }.configureEach { dependsOn 'ensureFallbackReleaseKeystore' }
 
 android {
   namespace "com.myarabicdictionary"
