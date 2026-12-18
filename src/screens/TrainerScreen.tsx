@@ -22,7 +22,7 @@ export function TrainerScreen(): React.JSX.Element {
     if (words.length === 0) throw new Error('Сначала добавь слова в словарь — тренажёр использует только их.');
     return {
       dictionary: words.map(w => `${w.arabic_vocalized} — ${w.translation}`).join('\n'),
-      canonicalWords: new Map(words.map(word => [removeHarakat(word.arabic_vocalized), word.arabic_vocalized])),
+      canonicalWords: new Map<string, string>(words.map(word => [removeHarakat(word.arabic_vocalized), word.arabic_vocalized] as const)),
     };
   };
   const cleanOutput = (value: string): string => value.replace(/^ОТВЕТ:\s*/i, '').trim();
