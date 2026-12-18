@@ -29,38 +29,63 @@ export async function pickGguf(): Promise<string | null> {
   }
 }
 function parseCsvLine(line: string): string[] {
-  const out: string[] = []; let value = ''; let quoted = false;
+  const out: string[] = [];
+  let value = '';
+  let quoted = false;
   for (let i = 0; i < line.length; i += 1) {
     const ch = line[i] ?? '';
-    if (ch === '"') { if (quoted && line[i + 1] === '"') { value += '"'; i += 1; } else quoted = !quoted; }
-    else if (ch === ',' && !quoted) { out.push(value.trim()); value = ''; }
-    else value += ch;
+    if (ch === '"') {
+      if (quoted && line[i + 1] === '"') { value += '"'; i += 1; }
+      else quoted = !quoted;
+    } else if (ch === ',' && !quoted) {
+      out.push(value.trim()); value = '';
+    } else value += ch;
   }
-  out.push(value.trim()); return out;
+  out.push(value.trim());
+  return out;
 }
 export function parseImport(text: string, fileName = ''): WordInput[] {
   const trimmed = text.trim();
   if (!trimmed) return [];
   if (fileName.toLowerCase().endsWith('.json') || trimmed.startsWith('[') || trimmed.startsWith('{')) {
     const parsed: unknown = JSON.parse(trimmed);
-    const list: unknown[] = Array.isArray(parsed) ? parsed : (typeof parsed === 'object' && parsed !== null && 'words' in parsed && Array.isArray((parsed as {words: unknown[]}).words) ? (parsed as {words: unknown[]}).words : [parsed]);
+    const list: unknown[] = Array.isArray(parsed)
+      ? parsed
+      : typeof parsed === 'object' && parsed !== null && 'words' in parsed && Array.isArray((parsed as {words: unknown[]}).words)
+        ? (parsed as {words: unknown[]}).words
+        : [parsed];
     return list.flatMap((raw): WordInput[] => {
       if (typeof raw !== 'object' || raw === null) return [];
-      const r = raw as Record<string, unknown>;
-      const arabic = String(r.arabic_vocalized ?? r.arabic ?? r.word ?? '').trim();
-      const translation = String(r.translation ?? r.meaning ?? '').trim();
+      const record = raw as Record<string, unknown>;
+      const arabic = String(record.arabic_vocalized ?? record.arabic ?? record.word ?? '').trim();
+      const translation = String(record.translation ?? record.meaning ?? '').trim();
       if (!arabic || !translation) return [];
-      return [{arabic_vocalized: arabic, translation, root: String(r.root ?? ''), pos: normalizePos(r.pos), note: String(r.note ?? '')}];
+      return [{
+        arabic_vocalized: arabic,
+        translation,
+        root: String(record.root ?? ''),
+        pos: normalizePos(record.pos),
+        note: String(record.note ?? ''),
+      }];
     });
   }
   const lines = trimmed.split(/\r?\n/).filter(Boolean);
   if (lines[0]?.toLowerCase().includes('arabic')) lines.shift();
   if (lines.some(line => line.includes(','))) {
     return lines.flatMap(line => {
+      const [arabic, translation, root, pos, note] = parseCsvLine(line);
+      return arabic && translation
+        ? [{arabic_vocalized: arabic, translation, root, pos: normalizePos(pos), note}]
+        : [];
+    });
+  }
+  return lines.flatMap(line => {
     const parts = line.includes(' - ')
-      ? line.split(/\s+-\s+/, 2).map(s => s.trim())
-      : line.split(/[\t;|]/).map(s => s.trim());
-    return parts[0] && parts[1] ? [{arabic_vocalized: parts[0], translation: parts[1], root: parts[2], pos: normalizePos(parts[3]), note: parts[4]}] : [];
+      ? line.split(/\s+-\s+/, 2).map(value => value.trim())
+      : line.split(/[\t;|]/).map(value => value.trim());
+    return parts[0] && parts[1]
+      ? [{arabic_vocalized: parts[0], translation: parts[1], root: parts[2], pos: normalizePos(parts[3]), note: parts[4]}]
+      : [];
   });
 }
 export async function writeJsonFile(content: string): Promise<string> {
@@ -68,7 +93,6 @@ export async function writeJsonFile(content: string): Promise<string> {
   await RNFS.writeFile(path, content, 'utf8');
   return path;
 }
-
 export async function shareJsonFile(path: string): Promise<void> {
   const uri = path.startsWith('file://') ? path : `file://${path}`;
   const result = await saveDocuments({sourceUris: [uri], fileName: 'arabic-words.json', mimeType: 'application/json'});
