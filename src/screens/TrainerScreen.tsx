@@ -3,7 +3,7 @@ import {Alert, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {exportWords} from '../db/database';
 import {askLocal, hasModel, releaseModel} from '../services/modelService';
 import {findUnknownArabicWords, removeHarakat, TRAINER_SYSTEM} from '../services/arabicGuard';
-import {Button, Empty, Field, Screen} from '../ui/components';
+import {Button, Field, Screen} from '../ui/components';
 import {colors} from '../ui/theme';
 type Mode = 'translate' | 'dialogue' | 'explain';
 export function TrainerScreen(): React.JSX.Element {
