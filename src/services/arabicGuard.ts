@@ -9,3 +9,14 @@ export function validateGeneratedWord(arabic: string, allowedPlainWords: Set<str
   return allowedPlainWords.has(removeHarakat(arabic).trim());
 }
 export const TRAINER_SYSTEM = 'Ты офлайн-тренажёр арабского языка. Используй только слова из переданного словаря. Не придумывай новые арабские слова и не утверждай, что харакаты точны, если это не проверено. Объясняй по-русски. Если данных словаря недостаточно, честно скажи об этом.';
+
+export function buildAllowedWordGrammar(words: string[]): string {
+  const unique = [...new Set(words.map(removeHarakat).filter(Boolean))];
+  if (unique.length === 0) return 'root ::= "НЕТ_СЛОВ_В_СЛОВАРЕ"';
+  const alternatives = unique.map(word => JSON.stringify(word)).join(' | ');
+  return `root ::= ${alternatives}`;
+}
+export function findUnknownArabicWords(text: string, allowedPlainWords: Set<string>): string[] {
+  const tokens = text.match(/[\\u0600-\\u06FF]+/g) ?? [];
+  return [...new Set(tokens.map(removeHarakat).filter(token => token.length > 0 && !allowedPlainWords.has(token)))];
+}
