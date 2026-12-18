@@ -17,6 +17,6 @@ export function buildAllowedWordGrammar(words: string[]): string {
   return `root ::= ${alternatives}`;
 }
 export function findUnknownArabicWords(text: string, allowedPlainWords: Set<string>): string[] {
-  const tokens = text.match(/[\\u0600-\\u06FF]+/g) ?? [];
+  const tokens = text.match(/[\u0600-\u06FF]+/g) ?? [];
   return [...new Set(tokens.map(removeHarakat).filter(token => token.length > 0 && !allowedPlainWords.has(token)))];
 }
