@@ -1,5 +1,5 @@
 import RNFS from 'react-native-fs';
-import {pick, types, errorCodes, isErrorWithCode} from '@react-native-documents/picker';
+import {pick, keepLocalCopy, types, errorCodes, isErrorWithCode} from '@react-native-documents/picker';
 import type {WordInput} from '../types';
 import {normalizePos} from '../db/database';
 
@@ -7,7 +7,9 @@ export async function pickTextFile(): Promise<string | null> {
   try {
     const [file] = await pick({type: [types.plainText, types.csv, types.json], allowMultiSelection: false});
     if (!file?.uri) return null;
-    const path = file.uri.startsWith('file://') ? file.uri.slice(7) : file.uri;
+    const [copy] = await keepLocalCopy({files: [{uri: file.uri, fileName: file.name ?? `import-${Date.now()}.txt`}], destination: 'cachesDirectory'});
+    if (copy.status !== 'success') throw new Error(copy.copyError);
+    const path = copy.localUri.startsWith('file://') ? copy.localUri.slice(7) : copy.localUri;
     return await RNFS.readFile(path, 'utf8');
   } catch (e) {
     if (isErrorWithCode(e) && e.code === errorCodes.OPERATION_CANCELED) return null;
@@ -16,8 +18,11 @@ export async function pickTextFile(): Promise<string | null> {
 }
 export async function pickGguf(): Promise<string | null> {
   try {
-    const [file] = await pick({type: ['application/octet-stream', '*/*'], allowMultiSelection: false});
-    return file?.uri ?? null;
+    const [file] = await pick({type: [types.allFiles], allowMultiSelection: false});
+    if (!file?.uri) return null;
+    const [copy] = await keepLocalCopy({files: [{uri: file.uri, fileName: file.name ?? `model-${Date.now()}.gguf`}], destination: 'documentDirectory'});
+    if (copy.status !== 'success') throw new Error(copy.copyError);
+    return copy.localUri;
   } catch (e) {
     if (isErrorWithCode(e) && e.code === errorCodes.OPERATION_CANCELED) return null;
     throw e;
